@@ -16,6 +16,7 @@ return new class extends Migration
             $table->dateTime('clock_out')->nullable();
             $table->string('comment')->nullable();
             $table->timestamps();
+            $table->unique(['user_id', 'date']);
         });
     }
 
