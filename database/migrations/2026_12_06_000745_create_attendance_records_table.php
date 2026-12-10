@@ -12,8 +12,8 @@ return new class extends Migration
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->date('date');
-            $table->dateTime('clock_in')->nullable();
-            $table->dateTime('clock_out')->nullable();
+            $table->string('clock_in', 5)->nullable();
+            $table->string('clock_out', 5)->nullable();
             $table->string('comment')->nullable();
             $table->timestamps();
             $table->unique(['user_id', 'date']);
