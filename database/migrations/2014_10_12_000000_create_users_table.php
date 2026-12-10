@@ -14,8 +14,7 @@ return new class extends Migration
             $table->string('email')->unique();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
-            $table->unsignedTinyInteger('admin_status')->default(0);
-            $table->unsignedTinyInteger('attendance_status')->default(0);
+            $table->boolean('admin_status')->default(false);
             $table->rememberToken();
             $table->timestamps();
         });

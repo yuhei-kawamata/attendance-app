@@ -13,8 +13,8 @@ return new class extends Migration
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->foreignId('attendance_record_id')->constrained()->cascadeOnDelete();
             $table->date('new_date');
-            $table->dateTime('new_clock_in')->nullable();
-            $table->dateTime('new_clock_out')->nullable();
+            $table->string('new_clock_in', 5)->nullable();
+            $table->string('new_clock_out', 5)->nullable();
             $table->string('comment');
             $table->unsignedTinyInteger('approval_status')->default(0);
             $table->date('application_date');

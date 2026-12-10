@@ -11,11 +11,11 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('breaks', function (Blueprint $table) {
+        Schema::create('proposal_breaks', function (Blueprint $table) {
             $table->id();
             $table->foreignId('application_id')->constrained()->cascadeOnDelete();
-            $table->dateTime('break_in');
-            $table->dateTime('break_out')->nullable();
+            $table->string('break_in', 5)->nullable();
+            $table->string('break_out', 5)->nullable();
             $table->timestamps();
         });
     }

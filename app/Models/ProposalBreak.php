@@ -10,8 +10,6 @@ class ProposalBreak extends Model
 {
     use HasFactory;
 
-    protected $table = 'breaks';
-
     protected $fillable = [
         'application_id',
         'break_in',
