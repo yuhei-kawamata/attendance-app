@@ -4,16 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\AttendanceRecord;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
 class AttendanceRecordController extends Controller
 {
-    public function index(): View
-    // 仮作成コントローラー　別途修正
+    public function attendance(): View
     {
         $user = Auth::user();
-        $formattedDate = now();
+        $formattedDate = Carbon::now()->isoFormat('YYYY年M月D日（ddd）');
         $formattedTime = now();
 
         return view('user.attendance-register', compact('user', 'formattedDate', 'formattedTime'));
