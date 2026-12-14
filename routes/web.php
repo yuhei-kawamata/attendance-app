@@ -6,6 +6,7 @@ use Laravel\Fortify\Http\Controllers\AuthenticatedSessionController;
 
 Route::middleware('auth')->group(function () {
     Route::get('/attendance', [AttendanceRecordController::class, 'attendance']);
+    Route::post('/attendance', [AttendanceRecordController::class, 'store']);
     Route::get('/admin/attendance', [AttendanceRecordController::class, 'adminIndex']);
     Route::post('/admin/logout', [AuthenticatedSessionController::class, 'destroy']);
 });

@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use Attribute;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -46,16 +46,25 @@ class User extends Authenticatable
         'admin_status' => 'boolean',
     ];
 
+    /**
+     * ユーザーに紐づく勤怠記録一覧を取得
+     */
     public function attendanceRecords(): HasMany
     {
         return $this->hasMany(AttendanceRecord::class);
     }
 
+    /**
+     * ユーザーに紐づく勤怠修正申請一覧を取得
+     */
     public function applications(): HasMany
     {
         return $this->hasMany(Application::class);
     }
 
+    /**
+     * ユーザーの打刻状況に応じた勤務状況（勤務外、退勤済、休憩中、出勤中）を返すアクセサ
+     */
     protected function attendanceStatus(): Attribute
     {
         return Attribute::make(

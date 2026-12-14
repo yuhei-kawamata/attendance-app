@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use Attribute;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -46,7 +46,7 @@ class AttendanceRecord extends Model
             get: function (): int {
                 $breaks = $this->relationLoaded('breaks')
                     ? $this->breaks
-                    : $this->breaks->get();
+                    : $this->breaks()->get();
 
                 return $breaks->sum(fn (AttendanceBreak $breakItem) => $breakItem->duration_minutes);
             }
