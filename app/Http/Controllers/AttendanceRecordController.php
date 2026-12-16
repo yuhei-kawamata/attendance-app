@@ -2,12 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\CorrectAttendanceRequest;
 use App\Http\Requests\StoreAttendanceRequest;
+use App\Models\Application;
 use App\Models\AttendanceBreak;
 use App\Models\AttendanceRecord;
-use App\Models\User;
+use Carbon\Carbon;
+use Carbon\CarbonPeriod;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class AttendanceRecordController extends Controller
@@ -89,15 +94,169 @@ class AttendanceRecordController extends Controller
         return redirect('/attendance');
     }
 
-    public function adminIndex(): View
-    // 仮作成コントローラー　別途修正
+    /**
+     * 指定月（未指定時は当月）の勤怠一覧を表示する。
+     *
+     * @param  Request  $request  対象月パラメータ（date: Y-m）を含むリクエスト
+     * @return View 勤怠一覧画面（user.user-attendance-list）のビューインスタンス
+     */
+    public function index(Request $request): View
     {
-        $date = now();
-        $previousDay = now();
-        $nextDay = now();
-        $users = User::all();
-        $attendanceRecords = AttendanceRecord::all();
+        $user = Auth::user();
+        $dateParam = (string) $request->query('date', '');
 
-        return view('admin.admin-attendance-list', compact('date', 'previousDay', 'nextDay', 'users', 'attendanceRecords'));
+        try {
+            $date = preg_match('/^\d{4}-\d{2}$/', $dateParam)
+                ? Carbon::createFromFormat('Y-m', $dateParam)->startOfMonth()
+                : today()->startOfMonth();
+        } catch (\Throwable) {
+            $date = today()->startOfMonth();
+        }
+
+        $previousMonth = $date->copy()->subMonth()->format('Y-m');
+        $nextMonth = $date->copy()->addMonth()->format('Y-m');
+
+        $startOfMonth = $date->copy()->startOfMonth();
+        $endOfMonth = $date->copy()->endOfMonth();
+
+        $recordsByDate = AttendanceRecord::with('breaks')
+            ->where('user_id', $user->id)
+            ->whereBetween('date', [$startOfMonth->toDateString(), $endOfMonth->toDateString()])
+            ->get()
+            ->keyBy(fn (AttendanceRecord $record) => $record->date->toDateString());
+
+        $formattedAttendanceRecords = collect(CarbonPeriod::create($startOfMonth, $endOfMonth))
+            ->map(function (Carbon $day) use ($recordsByDate): array {
+                /** @var AttendanceRecord|null $record */
+                $record = $recordsByDate->get($day->toDateString());
+
+                $clockIn = $record?->clock_in ? substr((string) $record->clock_in, 0, 5) : '';
+                $clockOut = $record?->clock_out ? substr((string) $record->clock_out, 0, 5) : '';
+
+                $totalBreakTime = '';
+                if ($record && ($record->clock_in || $record->breaks->isNotEmpty())) {
+                    $totalBreakTime = $record->total_break_time;
+                }
+
+                $totalTime = $record ? $record->total_time : '';
+
+                return [
+                    'id' => $record?->id,
+                    'date' => $day->isoFormat('MM/DD（ddd）'),
+                    'clock_in' => $clockIn,
+                    'clock_out' => $clockOut,
+                    'total_break_time' => $totalBreakTime,
+                    'total_time' => $totalTime,
+                ];
+            })
+            ->all();
+
+        return view('user.user-attendance-list', compact(
+            'date',
+            'previousMonth',
+            'nextMonth',
+            'formattedAttendanceRecords'
+        ));
+    }
+
+    /**
+     * 指定された勤怠レコードの詳細画面を表示する。
+     *
+     * @param  string  $id  勤怠レコードID
+     * @return View 勤怠詳細画面（user.user-detail）のビューインスタンス
+     */
+    public function show($id): View
+    {
+        $user = Auth::user();
+
+        $record = AttendanceRecord::with('breaks')
+            ->where('user_id', $user->id)
+            ->findOrFail($id);
+
+        $pendingApplication = Application::where('attendance_record_id', $record->id)
+            ->where('approval_status', 0)
+            ->latest('id')
+            ->first();
+
+        $breaks = $record->breaks
+            ->sortBy('id')
+            ->values()
+            ->map(function ($break): array {
+                return [
+                    'break_in' => $break->break_in ? substr((string) $break->break_in, 0, 5) : '',
+                    'break_out' => $break->break_out ? substr((string) $break->break_out, 0, 5) : '',
+                ];
+            })
+            ->all();
+
+        $data = [
+            'id' => $record->id,
+            'year' => $record->date->format('Y年'),
+            'date' => $record->date->locale('ja')->isoFormat('M月D日'),
+            'clock_in' => $record->clock_in ? substr((string) $record->clock_in, 0, 5) : '',
+            'clock_out' => $record->clock_out ? substr((string) $record->clock_out, 0, 5) : '',
+            'breaks' => $breaks,
+            'comment' => $record->comment ?? '',
+            'application' => $pendingApplication,
+        ];
+
+        return view('user.user-detail', compact('user', 'data'));
+    }
+
+    /**
+     * 勤怠修正申請を登録する。
+     *
+     * @param  CorrectAttendanceRequest  $correctAttendanceRequest  検証済みの修正入力リクエスト
+     * @param  string  $id  勤怠レコードID
+     * @return RedirectResponse 勤怠詳細画面へのリダイレクトレスポンス
+     */
+    public function correct(CorrectAttendanceRequest $correctAttendanceRequest, string $id): RedirectResponse
+    {
+        $user = Auth::user();
+        $validated = $correctAttendanceRequest->validated();
+
+        $record = AttendanceRecord::where('user_id', $user->id)
+            ->findOrFail($id);
+
+        DB::transaction(function () use ($validated, $user, $record): void {
+            $hasPending = Application::where('attendance_record_id', $record->id)
+                ->where('approval_status', 0)
+                ->exists();
+
+            if ($hasPending) {
+                return;
+            }
+
+            $application = Application::create([
+                'user_id' => $user->id,
+                'attendance_record_id' => $record->id,
+                'new_date' => $record->date,
+                'new_clock_in' => $validated['new_clock_in'],
+                'new_clock_out' => $validated['new_clock_out'],
+                'comment' => $validated['comment'],
+                'approval_status' => 0,
+                'application_date' => today(),
+            ]);
+
+            $breakIns = collect($validated['new_break_in'] ?? []);
+            $breakOuts = collect($validated['new_break_out'] ?? []);
+
+            $breakIns->keys()
+                ->merge($breakOuts->keys())
+                ->unique()
+                ->map(fn ($key): array => [
+                    'break_in' => $breakIns->get($key),
+                    'break_out' => $breakOuts->get($key),
+                ])
+                ->filter(fn (array $break): bool => $break['break_in'] !== null && $break['break_out'] !== null)
+                ->each(function (array $break) use ($application): void {
+                    $application->proposalBreaks()->create([
+                        'break_in' => $break['break_in'],
+                        'break_out' => $break['break_out'],
+                    ]);
+                });
+        });
+
+        return redirect('/attendance/'.$record->id);
     }
 }
