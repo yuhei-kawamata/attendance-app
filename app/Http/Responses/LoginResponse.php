@@ -13,7 +13,7 @@ class LoginResponse implements LoginResponseContract
         $user = Auth::user();
 
         if ($user && $user->admin_status) {
-            return redirect()->intended('/admin/attendance');
+            return redirect()->intended('/admin/attendance/list');
         }
 
         return redirect()->intended('/attendance');
