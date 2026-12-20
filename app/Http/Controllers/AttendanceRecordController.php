@@ -165,7 +165,7 @@ class AttendanceRecordController extends Controller
      * @param  string  $id  勤怠レコードID
      * @return View 勤怠詳細画面（user.user-detail）のビューインスタンス
      */
-    public function show($id): View
+    public function show(string $id): View
     {
         $user = Auth::user();
 
