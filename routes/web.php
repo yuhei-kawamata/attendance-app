@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminApplicationController;
 use App\Http\Controllers\AdminAttendanceController;
 use App\Http\Controllers\AdminStaffController;
 use App\Http\Controllers\ApplicationController;
@@ -44,11 +45,14 @@ Route::middleware('auth')->group(function () {
         );
     });
 
-    Route::get('/stamp_correction_request/list', [ApplicationController::class, 'index']);
     Route::get('/application/{id}', [ApplicationController::class, 'show']);
 });
 
-Route::middleware('auth')->prefix('/admin')->group(function () {
+Route::middleware(['auth', 'dispatch'])->group(function () {
+    Route::get('/stamp_correction_request/list', [ApplicationController::class, 'index']);
+});
+
+Route::middleware(['auth', 'admin'])->prefix('/admin')->group(function () {
     Route::get('/attendance/list', [AdminAttendanceController::class, 'index']);
     Route::get('/attendance/{id}', [AdminAttendanceController::class, 'show']);
     Route::post('/attendance/{id}', [AdminAttendanceController::class, 'update']);
@@ -57,6 +61,12 @@ Route::middleware('auth')->prefix('/admin')->group(function () {
     Route::get('/attendance/staff/{id}', [AdminStaffController::class, 'show']);
 
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy']);
+});
+
+Route::middleware(['auth', 'admin'])->group(function () {
+    Route::get('/stamp_correction_request/list', [AdminApplicationController::class, 'index']);
+    Route::get('/stamp_correction_request/approve/{attendance_correct_request_id}', [AdminApplicationController::class, 'show']);
+    Route::post('/stamp_correction_request/approve/{attendance_correct_request_id}', [AdminApplicationController::class, 'approve']);
 });
 
 Route::middleware('guest')->group(function () {
