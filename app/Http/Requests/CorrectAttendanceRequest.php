@@ -107,19 +107,23 @@ class CorrectAttendanceRequest extends FormRequest
                         ? Carbon::createFromFormat('H:i', (string) $outRaw)
                         : null;
 
+                    $breakInKey = "new_break_in.{$key}";
+                    $breakOutKey = "new_break_out.{$key}";
+                    $addedBreakInRangeError = false;
+
                     if ($in !== null && $clockIn !== null && $clockOut !== null) {
                         if ($in->lt($clockIn) || $in->gt($clockOut)) {
-                            $validator->errors()->add("new_break_in.{$key}", '休憩時間が不適切な値です');
+                            $validator->errors()->add($breakInKey, '休憩時間が不適切な値です');
+                            $addedBreakInRangeError = true;
                         }
                     }
 
-                    if ($out !== null) {
-                        $isAfterClockOut = $clockOut !== null && $out->gt($clockOut);
-                        $isBeforeBreakIn = $in !== null && $out->lt($in);
+                    if ($out !== null && $clockOut !== null && $out->gt($clockOut)) {
+                        $validator->errors()->add($breakOutKey, '休憩時間もしくは退勤時間が不適切な値です');
+                    }
 
-                        if ($isAfterClockOut || $isBeforeBreakIn) {
-                            $validator->errors()->add("new_break_out.{$key}", '休憩時間もしくは退勤時間が不適切な値です');
-                        }
+                    if ($in !== null && $out !== null && $out->lt($in) && ! $addedBreakInRangeError) {
+                        $validator->errors()->add($breakInKey, '休憩時間が不適切な値です');
                     }
                 });
         });
