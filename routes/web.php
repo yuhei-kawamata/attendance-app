@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminAttendanceController;
+use App\Http\Controllers\AdminStaffController;
 use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\AttendanceRecordController;
 use Illuminate\Http\Request;
@@ -51,6 +52,9 @@ Route::middleware('auth')->prefix('/admin')->group(function () {
     Route::get('/attendance/list', [AdminAttendanceController::class, 'index']);
     Route::get('/attendance/{id}', [AdminAttendanceController::class, 'show']);
     Route::post('/attendance/{id}', [AdminAttendanceController::class, 'update']);
+
+    Route::get('/staff/list', [AdminStaffController::class, 'index']);
+    Route::get('/attendance/staff/{id}', [AdminStaffController::class, 'show']);
 
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy']);
 });
