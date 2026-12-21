@@ -9,6 +9,20 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Http\Controllers\AuthenticatedSessionController;
 
+Route::get('/', function (Request $request) {
+    $user = $request->user();
+
+    if (! $user) {
+        return redirect('/login');
+    }
+
+    if ($user->admin_status) {
+        return redirect('/admin/attendance/list');
+    }
+
+    return redirect('/attendance');
+});
+
 Route::middleware('auth')->group(function () {
     Route::get('/attendance', [AttendanceRecordController::class, 'attendance']);
     Route::post('/attendance', [AttendanceRecordController::class, 'store']);
