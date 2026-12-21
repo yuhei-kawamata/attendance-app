@@ -3,8 +3,8 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
-use App\Http\Requests\AdminLoginRequest;
-use App\Http\Requests\UserLoginRequest;
+use App\Http\Requests\Auth\AdminLoginRequest;
+use App\Http\Requests\Auth\UserLoginRequest;
 use App\Http\Responses\LoginResponse;
 use App\Http\Responses\LogoutResponse;
 use App\Models\User;

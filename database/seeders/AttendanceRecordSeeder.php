@@ -7,6 +7,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Collection;
 
 class AttendanceRecordSeeder extends Seeder
 {
@@ -14,58 +15,62 @@ class AttendanceRecordSeeder extends Seeder
     {
         $now = Carbon::now();
 
-        $user1 = User::query()->where('email', 'user1@example.com')->first();
-        if ($user1) {
-            $this->seedUser1Attendance($user1, $now);
-        }
+        User::query()
+            ->where('email', 'user1@example.com')
+            ->get()
+            ->each(fn (User $user) => $this->seedUser1Attendance($user, $now));
 
-        $targetUsers = User::query()
+        User::query()
             ->whereIn('email', ['user2@example.com', 'user3@example.com'])
-            ->get();
-
-        foreach ($targetUsers as $user) {
-            $this->seedRandomAttendance($user, $now);
-        }
+            ->get()
+            ->each(fn (User $user) => $this->seedRandomAttendance($user, $now));
     }
 
     private function seedUser1Attendance(User $user, Carbon $now): void
     {
-        for ($i = 5; $i >= 1; $i--) {
-            $monthStart = $now->copy()->subMonthsNoOverflow($i)->startOfMonth();
-            $monthEnd = $monthStart->copy()->endOfMonth();
+        $defaultBreaks = [
+            ['break_in' => '12:00', 'break_out' => '13:00'],
+        ];
 
-            $weekdays = collect(CarbonPeriod::create($monthStart, $monthEnd))
-                ->filter(fn (Carbon $date) => $date->isWeekday())
-                ->take(15);
+        $pastRecords = collect(range(5, 1))
+            ->flatMap(fn (int $monthsAgo) => $this->weekdaysInMonth($now->copy()->subMonthsNoOverflow($monthsAgo))
+                ->take(15)
+                ->map(fn (Carbon $date) => [
+                    'date' => $date,
+                    'clock_in' => '09:00',
+                    'clock_out' => '18:00',
+                ]));
 
-            foreach ($weekdays as $date) {
-                $this->createAttendanceWithBreaks($user, $date, '09:00', '18:00', [
-                    ['break_in' => '12:00', 'break_out' => '13:00'],
-                ]);
-            }
-        }
-
-        $latestStart = $now->copy()->startOfMonth();
-        $latestEnd = $now->copy()->endOfMonth();
-
-        $latestDays = collect(CarbonPeriod::create($latestStart, $latestEnd))
-            ->filter(fn (Carbon $date) => $date->isWeekday())
+        $latestRecords = $this->weekdaysInMonth($now)
             ->take(17)
-            ->values();
+            ->values()
+            ->map(function (Carbon $date, int $index): array {
+                [$clockIn, $clockOut] = match (true) {
+                    $index < 10 => ['09:00', '18:00'],
+                    $index < 13 => ['09:00', '20:00'],
+                    $index < 15 => ['09:30', '18:30'],
+                    $index < 16 => ['09:00', '17:00'],
+                    default => ['08:00', '21:00'],
+                };
 
-        foreach ($latestDays as $index => $date) {
-            [$clockIn, $clockOut] = match (true) {
-                $index < 10 => ['09:00', '18:00'],
-                $index < 13 => ['09:00', '20:00'],
-                $index < 15 => ['09:30', '18:30'],
-                $index < 16 => ['09:00', '17:00'],
-                default => ['08:00', '21:00'],
-            };
+                return [
+                    'date' => $date,
+                    'clock_in' => $clockIn,
+                    'clock_out' => $clockOut,
+                ];
+            });
 
-            $this->createAttendanceWithBreaks($user, $date, $clockIn, $clockOut, [
-                ['break_in' => '12:00', 'break_out' => '13:00'],
-            ]);
-        }
+        $pastRecords
+            ->concat($latestRecords)
+            ->groupBy(fn (array $row) => $row['date']->format('Y-m'))
+            ->flatMap(fn (Collection $rows) => $rows)
+            ->each(fn (array $row) => $this->createAttendanceWithBreaks(
+                $user,
+                $row['date'],
+                $row['clock_in'],
+                $row['clock_out'],
+                $defaultBreaks
+            ));
     }
 
     private function seedRandomAttendance(User $user, Carbon $now): void
@@ -75,41 +80,33 @@ class AttendanceRecordSeeder extends Seeder
             ['break_in' => '15:00', 'break_out' => '15:15'],
         ];
 
-        for ($i = 5; $i >= 1; $i--) {
-            $monthStart = $now->copy()->subMonthsNoOverflow($i)->startOfMonth();
-            $monthEnd = $monthStart->copy()->endOfMonth();
+        $pastDays = collect(range(5, 1))
+            ->flatMap(fn (int $monthsAgo) => $this->weekdaysInMonth($now->copy()->subMonthsNoOverflow($monthsAgo))
+                ->take(15));
 
-            $weekdays = collect(CarbonPeriod::create($monthStart, $monthEnd))
-                ->filter(fn (Carbon $date) => $date->isWeekday())
-                ->take(15);
+        $latestDays = $this->weekdaysInMonth($now)->take(17);
 
-            foreach ($weekdays as $date) {
-                $this->createAttendanceWithBreaks(
-                    $user,
-                    $date,
-                    $this->randomClockIn(),
-                    $this->randomClockOut(),
-                    $breaks
-                );
-            }
-        }
-
-        $latestStart = $now->copy()->startOfMonth();
-        $latestEnd = $now->copy()->endOfMonth();
-
-        $latestDays = collect(CarbonPeriod::create($latestStart, $latestEnd))
-            ->filter(fn (Carbon $date) => $date->isWeekday())
-            ->take(17);
-
-        foreach ($latestDays as $date) {
-            $this->createAttendanceWithBreaks(
+        $pastDays
+            ->concat($latestDays)
+            ->groupBy(fn (Carbon $date) => $date->format('Y-m'))
+            ->flatMap(fn (Collection $dates) => $dates)
+            ->each(fn (Carbon $date) => $this->createAttendanceWithBreaks(
                 $user,
                 $date,
                 $this->randomClockIn(),
                 $this->randomClockOut(),
                 $breaks
-            );
-        }
+            ));
+    }
+
+    private function weekdaysInMonth(Carbon $baseDate): Collection
+    {
+        $start = $baseDate->copy()->startOfMonth();
+        $end = $baseDate->copy()->endOfMonth();
+
+        return collect(CarbonPeriod::create($start, $end))
+            ->filter(fn (Carbon $date) => $date->isWeekday())
+            ->values();
     }
 
     private function randomClockIn(): string
@@ -124,16 +121,14 @@ class AttendanceRecordSeeder extends Seeder
 
     private function pickRandomTimeFromRange(string $startTime, string $endTime, int $stepMinutes): string
     {
-        $current = Carbon::createFromFormat('H:i', $startTime);
+        $start = Carbon::createFromFormat('H:i', $startTime);
         $end = Carbon::createFromFormat('H:i', $endTime);
-        $candidates = [];
+        $totalMinutes = $start->diffInMinutes($end);
 
-        while ($current->lte($end)) {
-            $candidates[] = $current->format('H:i');
-            $current->addMinutes($stepMinutes);
-        }
+        $candidates = collect(range(0, $totalMinutes, $stepMinutes))
+            ->map(fn (int $offset) => $start->copy()->addMinutes($offset)->format('H:i'));
 
-        return $candidates[array_rand($candidates)];
+        return $candidates->random();
     }
 
     private function createAttendanceWithBreaks(
@@ -157,8 +152,15 @@ class AttendanceRecordSeeder extends Seeder
 
         $record->breaks()->delete();
 
-        foreach ($breaks as $break) {
-            $record->breaks()->create($break);
+        $payloads = collect($breaks)
+            ->map(fn (array $break) => [
+                'break_in' => $break['break_in'],
+                'break_out' => $break['break_out'],
+            ])
+            ->all();
+
+        if ($payloads !== []) {
+            $record->breaks()->createMany($payloads);
         }
     }
 }

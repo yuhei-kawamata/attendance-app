@@ -2,7 +2,7 @@
 
 namespace App\Actions\Fortify;
 
-use App\Http\Requests\UserRegisterRequest;
+use App\Http\Requests\Auth\UserRegisterRequest;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
