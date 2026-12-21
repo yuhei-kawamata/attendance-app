@@ -2,7 +2,7 @@
 
 namespace App\Http\Responses;
 
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Http\JsonResponse;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -10,12 +10,18 @@ class LoginResponse implements LoginResponseContract
 {
     public function toResponse($request): Response
     {
-        $user = Auth::user();
+        $user = $request->user();
 
-        if ($user && $user->admin_status) {
-            return redirect()->intended('/admin/attendance/list');
+        if ($user?->admin_status) {
+            $home = '/admin/attendance/list';
+        } elseif ($user && $user->hasVerifiedEmail()) {
+            $home = route('verification.notice');
+        } else {
+            $home = '/attendance';
         }
 
-        return redirect()->intended('/attendance');
+        return $request->wantsJson()
+            ? new JsonResponse('', 204)
+            : redirect()->intended($home);
     }
 }

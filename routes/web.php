@@ -20,10 +20,14 @@ Route::get('/', function (Request $request) {
         return redirect('/admin/attendance/list');
     }
 
+    if (! $user->hasVerifiedEmail()) {
+        return redirect()->route('verification.notice');
+    }
+
     return redirect('/attendance');
 });
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/attendance', [AttendanceRecordController::class, 'attendance']);
     Route::post('/attendance', [AttendanceRecordController::class, 'store']);
     Route::get('/attendance/list', [AttendanceRecordController::class, 'index']);
@@ -62,7 +66,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/application/{id}', [ApplicationController::class, 'show']);
 });
 
-Route::middleware(['auth', 'dispatch'])->group(function () {
+Route::middleware(['auth', 'verified', 'dispatch'])->group(function () {
     Route::get('/stamp_correction_request/list', [ApplicationController::class, 'index']);
 });
 
