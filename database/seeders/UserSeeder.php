@@ -12,6 +12,7 @@ class UserSeeder extends Seeder
         User::factory()->create([
             'name' => 'ユーザー1（一般）',
             'email' => 'user1@example.com',
+            'email_verified_at' => now(),
             'password' => 'password',
             'admin_status' => false,
         ]);
@@ -19,6 +20,7 @@ class UserSeeder extends Seeder
         User::factory()->create([
             'name' => 'ユーザー2（一般）',
             'email' => 'user2@example.com',
+            'email_verified_at' => now(),
             'password' => 'password',
             'admin_status' => false,
         ]);
@@ -26,6 +28,7 @@ class UserSeeder extends Seeder
         User::factory()->create([
             'name' => 'ユーザー3（管理者）',
             'email' => 'user3@example.com',
+            'email_verified_at' => now(),
             'password' => 'password',
             'admin_status' => true,
         ]);
