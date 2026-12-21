@@ -1,9 +1,10 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\User;
 
-use App\Http\Requests\CorrectAttendanceRequest;
-use App\Http\Requests\StoreAttendanceRequest;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\User\CorrectAttendanceRequest;
+use App\Http\Requests\User\StoreAttendanceRequest;
 use App\Models\Application;
 use App\Models\AttendanceBreak;
 use App\Models\AttendanceRecord;

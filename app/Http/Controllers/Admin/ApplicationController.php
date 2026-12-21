@@ -1,14 +1,15 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\admin;
 
+use App\Http\Controllers\Controller;
 use App\Models\Application;
 use App\Models\AttendanceRecord;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
-class AdminApplicationController extends Controller
+class ApplicationController extends Controller
 {
     /**
      * 承認待ち、承認済み別に、全申請を一覧で表示する。

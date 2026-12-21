@@ -1,10 +1,10 @@
 <?php
 
-use App\Http\Controllers\AdminApplicationController;
-use App\Http\Controllers\AdminAttendanceController;
-use App\Http\Controllers\AdminStaffController;
-use App\Http\Controllers\ApplicationController;
-use App\Http\Controllers\AttendanceRecordController;
+use App\Http\Controllers\Admin\ApplicationController as AdminApplicationController;
+use App\Http\Controllers\Admin\AttendanceRecordController as AdminAttendanceRecordController;
+use App\Http\Controllers\Admin\StaffAttendanceController;
+use App\Http\Controllers\User\ApplicationController;
+use App\Http\Controllers\User\AttendanceRecordController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Http\Controllers\AuthenticatedSessionController;
@@ -20,7 +20,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/attendance/{id}', function (Request $request, string $id) {
         if ($request->user()?->admin_status) {
             return app()->call(
-                [app(AdminAttendanceController::class), 'show'],
+                [app(AdminAttendanceRecordController::class), 'show'],
                 ['id' => $id]
             );
         }
@@ -34,7 +34,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/attendance/{id}', function (Request $request, string $id) {
         if ($request->user()?->admin_status) {
             return app()->call(
-                [app(AdminAttendanceController::class), 'update'],
+                [app(AdminAttendanceRecordController::class), 'update'],
                 ['id' => $id]
             );
         }
@@ -53,12 +53,12 @@ Route::middleware(['auth', 'dispatch'])->group(function () {
 });
 
 Route::middleware(['auth', 'admin'])->prefix('/admin')->group(function () {
-    Route::get('/attendance/list', [AdminAttendanceController::class, 'index']);
-    Route::get('/attendance/{id}', [AdminAttendanceController::class, 'show']);
-    Route::post('/attendance/{id}', [AdminAttendanceController::class, 'update']);
+    Route::get('/attendance/list', [AdminAttendanceRecordController::class, 'index']);
+    Route::get('/attendance/{id}', [AdminAttendanceRecordController::class, 'show']);
+    Route::post('/attendance/{id}', [AdminAttendanceRecordController::class, 'update']);
 
-    Route::get('/staff/list', [AdminStaffController::class, 'index']);
-    Route::get('/attendance/staff/{id}', [AdminStaffController::class, 'show']);
+    Route::get('/staff/list', [StaffAttendanceController::class, 'index']);
+    Route::get('/attendance/staff/{id}', [StaffAttendanceController::class, 'show']);
 
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy']);
 });

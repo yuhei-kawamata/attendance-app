@@ -1,8 +1,9 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Admin;
 
-use App\Http\Requests\UpdateAttendanceRequest;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\UpdateAttendanceRequest;
 use App\Models\AttendanceRecord;
 use App\Models\User;
 use Carbon\Carbon;
@@ -11,7 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
-class AdminAttendanceController extends Controller
+class AttendanceRecordController extends Controller
 {
     /**
      * 指定日（デフォルトは当日）の全ユーザー勤怠一覧を表示する。

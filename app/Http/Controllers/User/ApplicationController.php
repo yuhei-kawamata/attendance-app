@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\User;
 
+use App\Http\Controllers\Controller;
 use App\Models\Application;
 use App\Models\AttendanceRecord;
 use Illuminate\Support\Facades\Auth;

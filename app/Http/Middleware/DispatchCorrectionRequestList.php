@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Http\Controllers\AdminApplicationController;
+use App\Http\Controllers\Admin\ApplicationController;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,7 +17,7 @@ class DispatchCorrectionRequestList
     public function handle(Request $request, Closure $next): Response
     {
         if ($request->user()?->admin_status) {
-            $result = app()->call([app(AdminApplicationController::class), 'index']);
+            $result = app()->call([app(ApplicationController::class), 'index']);
 
             return $result instanceof Response
                 ? $result
