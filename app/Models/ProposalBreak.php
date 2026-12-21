@@ -20,11 +20,21 @@ class ProposalBreak extends Model
         'break_out',
     ];
 
+    /**
+     * 休憩変更案が紐づく修正申請を取得する。
+     *
+     * @return BelongsTo 紐づく修正申請のリレーションインスタンス
+     */
     public function application(): BelongsTo
     {
         return $this->belongsTo(Application::class, 'application_id');
     }
 
+    /**
+     * 休憩開始・終了時刻から休憩時間（分）を算出するアクセサを取得する。
+     *
+     * @return Attribute 休憩時間（分）を返すアクセサインスタンス
+     */
     protected function durationMinutes(): Attribute
     {
         return Attribute::make(

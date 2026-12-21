@@ -57,7 +57,7 @@ class AttendanceRecordController extends Controller
      * 指定された勤怠レコードの詳細画面（管理者用）を表示する。
      *
      * @param  string  $id  勤怠レコードID
-     * @return View 管理者向け勤怠詳細（admin.admin-detail）のビューインスタンスビュー
+     * @return View 管理者向け勤怠詳細（admin.admin-detail）のビューインスタンス
      */
     public function show(string $id): View
     {

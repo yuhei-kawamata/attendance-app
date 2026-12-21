@@ -33,21 +33,41 @@ class Application extends Model
         'approval_status' => 'integer',
     ];
 
+    /**
+     * 申請を作成したユーザーを取得する。
+     *
+     * @return BelongsTo 申請を作成したユーザーのリレーションインスタンス
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
+    /**
+     * 修正対象となる勤怠レコードを取得する。
+     *
+     * @return BelongsTo 修正対象の勤怠レコードのリレーションインスタンス
+     */
     public function attendanceRecord(): BelongsTo
     {
         return $this->belongsTo(AttendanceRecord::class);
     }
 
+    /**
+     * 申請に紐づく休憩時間の変更案一覧を取得する。
+     *
+     * @return HasMany 休憩時間の変更案一覧のリレーションインスタンス
+     */
     public function proposalBreaks(): HasMany
     {
         return $this->hasMany(ProposalBreak::class, 'application_id');
     }
 
+    /**
+     * 承認ステータスの表示ラベル変換および DB 保存値への正規化を行う。
+     *
+     * @return Attribute 承認ステータスのアクセサ／ミューテータインスタンス
+     */
     protected function approvalStatus(): Attribute
     {
         return Attribute::make(

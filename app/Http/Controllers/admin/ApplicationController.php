@@ -45,6 +45,16 @@ class ApplicationController extends Controller
         ]);
     }
 
+    /**
+     * 勤怠修正申請を承認し、対象の勤怠レコードおよび休憩レコードを反映する。
+     *
+     * すでに承認済み（approval_status === 1）の場合は更新を行わず詳細画面へリダイレクトする。
+     * 未承認の場合はトランザクション内で勤怠の打刻時刻（date は維持）と休憩レコードを差し替え、
+     * 申請の承認ステータスを 1 に更新する。
+     *
+     * @param  string  $attendance_correct_request_id  承認対象の勤怠修正申請 ID
+     * @return RedirectResponse 勤怠承認画面へのリダイレクトレスポンス
+     */
     public function approve(string $attendance_correct_request_id): RedirectResponse
     {
         $application = Application::with('attendanceRecord', 'proposalBreaks')

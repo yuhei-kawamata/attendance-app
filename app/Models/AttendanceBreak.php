@@ -20,11 +20,21 @@ class AttendanceBreak extends Model
         'break_out',
     ];
 
+    /**
+     * 休憩レコードが紐づく勤怠レコードを取得する。
+     *
+     * @return BelongsTo 紐づく勤怠レコードのリレーションインスタンス
+     */
     public function attendanceRecord(): BelongsTo
     {
         return $this->belongsTo(AttendanceRecord::class, 'attendance_record_id');
     }
 
+    /**
+     * 休憩開始・終了時刻から休憩時間（分）を算出するアクセサを取得する。
+     *
+     * @return Attribute 休憩時間（分）を返すアクセサインスタンス
+     */
     protected function durationMinutes(): Attribute
     {
         return Attribute::make(

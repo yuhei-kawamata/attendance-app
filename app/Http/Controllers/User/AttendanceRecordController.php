@@ -20,7 +20,6 @@ class AttendanceRecordController extends Controller
 {
     /**
      * ログインユーザーと現在の日付・時刻情報を取得し、勤怠打刻画面を表示する。
-
      *
      * @return View 勤怠打刻画面（user.attendance-register）のビューインスタンス
      */

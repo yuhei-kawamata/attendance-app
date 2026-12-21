@@ -3,21 +3,26 @@
 namespace App\Http\Requests\Auth;
 
 use App\Models\User;
-use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Validator;
 use Laravel\Fortify\Http\Requests\LoginRequest as FortifyLoginRequest;
 
 class AdminLoginRequest extends FortifyLoginRequest
 {
+    /**
+     * リクエストの実行権限を判定する。
+     *
+     * @return bool 認可されている場合は true
+     */
     public function authorize(): bool
     {
         return true;
     }
 
     /**
-     * Get the validation rules that apply to the request.
+     * バリデーションルールを定義する。
      *
-     * @return array<string, ValidationRule|array<mixed>|string>
+     * @return array フィールド名をキーとしたバリデーションルール配列
      */
     public function rules(): array
     {
@@ -27,6 +32,11 @@ class AdminLoginRequest extends FortifyLoginRequest
         ];
     }
 
+    /**
+     * バリデーションエラー時のカスタムメッセージを定義する。
+     *
+     * @return array ルールキーをキーとしたエラーメッセージ配列
+     */
     public function messages(): array
     {
         return [
@@ -37,7 +47,13 @@ class AdminLoginRequest extends FortifyLoginRequest
         ];
     }
 
-    public function withValidator($validator): void
+    /**
+     * 時刻の前後関係・勤務時間内かどうかなどの追加検証を行う。
+     *
+     * @param  Validator  $validator  検証対象のバリデータインスタンス
+     * @return void 追加検証を登録したあと復帰する
+     */
+    public function withValidator(Validator $validator): void
     {
         $validator->after(function ($validator) {
             if ($validator->errors()->isNotEmpty()) {

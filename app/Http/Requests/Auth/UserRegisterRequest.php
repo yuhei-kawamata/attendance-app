@@ -2,20 +2,24 @@
 
 namespace App\Http\Requests\Auth;
 
-use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UserRegisterRequest extends FormRequest
 {
+    /**
+     * リクエストの実行権限を判定する。
+     *
+     * @return bool 認可されている場合は true
+     */
     public function authorize(): bool
     {
         return true;
     }
 
     /**
-     * Get the validation rules that apply to the request.
+     * バリデーションルールを定義する。
      *
-     * @return array<string, ValidationRule|array<mixed>|string>
+     * @return array フィールド名をキーとしたバリデーションルール配列
      */
     public function rules(): array
     {
@@ -26,6 +30,11 @@ class UserRegisterRequest extends FormRequest
         ];
     }
 
+    /**
+     * バリデーションエラー時のカスタムメッセージを定義する。
+     *
+     * @return array ルールキーをキーとしたエラーメッセージ配列
+     */
     public function messages(): array
     {
         return [

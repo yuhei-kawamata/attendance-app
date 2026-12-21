@@ -8,11 +8,21 @@ use Illuminate\Validation\Validator;
 
 class UpdateAttendanceRequest extends FormRequest
 {
+    /**
+     * リクエストの実行権限を判定する。
+     *
+     * @return bool 認可されている場合は true
+     */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * バリデーション前に休憩入力の前後空白除去と空行除外を行う。
+     *
+     * @return void 入力値を正規化したあと復帰する
+     */
     protected function prepareForValidation(): void
     {
         $breakIns = $this->input('new_break_in', []);
@@ -49,7 +59,7 @@ class UpdateAttendanceRequest extends FormRequest
     /**
      * バリデーションルールを定義する。
      *
-     * @return array<string, string>
+     * @return array フィールド名をキーとしたバリデーションルール配列
      */
     public function rules(): array
     {
@@ -65,7 +75,10 @@ class UpdateAttendanceRequest extends FormRequest
     }
 
     /**
-     * 時刻の前後関係・範囲チェックを行う。
+     * 時刻の前後関係・勤務時間内かどうかなどの追加検証を行う。
+     *
+     * @param  Validator  $validator  検証対象のバリデータインスタンス
+     * @return void 追加検証を登録したあと復帰する
      */
     public function withValidator(Validator $validator): void
     {
@@ -129,6 +142,11 @@ class UpdateAttendanceRequest extends FormRequest
         });
     }
 
+    /**
+     * バリデーションエラー時のカスタムメッセージを定義する。
+     *
+     * @return array ルールキーをキーとしたエラーメッセージ配列
+     */
     public function messages(): array
     {
         return [

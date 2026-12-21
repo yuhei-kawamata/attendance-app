@@ -25,21 +25,43 @@ class AttendanceRecord extends Model
         'date' => 'date',
     ];
 
+    /**
+     * 勤怠レコードが紐づくユーザーを取得する。
+     *
+     * @return BelongsTo 紐づくユーザーのリレーションインスタンス
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
+    /**
+     * 勤怠レコードに紐づく休憩レコード一覧を取得する。
+     *
+     * @return HasMany 休憩レコード一覧のリレーションインスタンス
+     */
     public function breaks(): HasMany
     {
         return $this->hasMany(AttendanceBreak::class);
     }
 
+    /**
+     * 勤怠レコードに紐づく修正申請一覧を取得する。
+     *
+     * @return HasMany 修正申請一覧のリレーションインスタンス
+     */
     public function applications(): HasMany
     {
         return $this->hasMany(Application::class);
     }
 
+    /**
+     * 紐づく休憩レコードの合計休憩時間（分）を算出するアクセサを取得する。
+     *
+     * `breaks` リレーションがロード済みであれば再利用し、未ロード時のみクエリを実行する。
+     *
+     * @return Attribute 合計休憩時間（分）を返すアクセサインスタンス
+     */
     protected function totalBreakMinutes(): Attribute
     {
         return Attribute::make(
@@ -53,6 +75,13 @@ class AttendanceRecord extends Model
         );
     }
 
+    /**
+     * 出勤・退勤時刻から休憩時間を差し引いた実労働時間（分）を算出するアクセサを取得する。
+     *
+     * 出勤または退勤時刻が欠けている場合は `null` を返し、逆転や超過時は `0` 以上に丸める。
+     *
+     * @return Attribute 実労働時間（分）または null を返すアクセサインスタンス
+     */
     protected function workingMinutes(): Attribute
     {
         return Attribute::make(
@@ -72,6 +101,11 @@ class AttendanceRecord extends Model
         );
     }
 
+    /**
+     * 合計休憩時間を `HH:MM` 形式の文字列へ整形するアクセサを取得する。
+     *
+     * @return Attribute `HH:MM` 形式の休憩時間文字列を返すアクセサインスタンス
+     */
     protected function totalBreakTime(): Attribute
     {
         return Attribute::make(
@@ -79,6 +113,13 @@ class AttendanceRecord extends Model
         );
     }
 
+    /**
+     * 実労働時間を `HH:MM` 形式の文字列へ整形するアクセサを取得する。
+     *
+     * 実労働時間が算出できない場合は空文字を返す。
+     *
+     * @return Attribute `HH:MM` 形式の実労働時間文字列または空文字を返すアクセサインスタンス
+     */
     protected function totalTime(): Attribute
     {
         return Attribute::make(
@@ -88,6 +129,12 @@ class AttendanceRecord extends Model
         );
     }
 
+    /**
+     * 分単位の数値をゼロ埋めされた `HH:MM` 形式へ変換する。
+     *
+     * @param  int  $minutes  変換対象の分数
+     * @return string `HH:MM` 形式の時刻文字列
+     */
     private function formatMinutesAsHourMinute(int $minutes): string
     {
         $hours = intdiv($minutes, 60);

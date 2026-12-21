@@ -12,7 +12,6 @@ class ApplicationController extends Controller
 {
     /**
      * ログインユーザーに紐づく勤怠修正一覧画面を表示する。
-
      *
      * @return View 修正申請一覧画面（user.user-application-list）のビューインスタンス
      */
@@ -40,7 +39,7 @@ class ApplicationController extends Controller
      * @param  string  $id  勤怠レコードID
      * @return View 勤怠詳細画面（user.user-detail）のビューインスタンス
      */
-    public function show($id): View
+    public function show(string $id): View
     {
         $user = Auth::user();
 
