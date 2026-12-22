@@ -84,6 +84,7 @@ Route::middleware(['auth', 'admin'])->prefix('/admin')->group(function () {
 Route::middleware(['auth', 'admin'])->group(function () {
     Route::get('/stamp_correction_request/approve/{attendance_correct_request_id}', [AdminApplicationController::class, 'show']);
     Route::post('/stamp_correction_request/approve/{attendance_correct_request_id}', [AdminApplicationController::class, 'approve']);
+    Route::post('/export', [StaffAttendanceController::class, 'export']);
 });
 
 Route::middleware('guest')->group(function () {
