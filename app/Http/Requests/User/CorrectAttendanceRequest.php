@@ -15,35 +15,49 @@ class CorrectAttendanceRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $merge = [];
+
+        foreach (['new_clock_in', 'new_clock_out'] as $field) {
+            if ($this->has($field) && $this->input($field) !== null) {
+                $val = trim((string) $this->input($field));
+                if ($val !== '') {
+                    $merge[$field] = $this->normalizeTimeString($val);
+                }
+            }
+        }
+
         $breakIns = $this->input('new_break_in', []);
         $breakOuts = $this->input('new_break_out', []);
 
-        if (! is_array($breakIns) && ! is_array($breakOuts)) {
-            return;
+        if (is_array($breakIns) || is_array($breakOuts)) {
+            $insCollection = collect((array) $breakIns);
+            $outsCollection = collect((array) $breakOuts);
+
+            $entries = $insCollection->keys()
+                ->merge($outsCollection->keys())
+                ->unique()
+                ->map(function ($key) use ($insCollection, $outsCollection): array {
+                    $inRaw = trim((string) $insCollection->get($key, ''));
+                    $outRaw = trim((string) $outsCollection->get($key, ''));
+
+                    $in = $inRaw !== '' ? $this->normalizeTimeString($inRaw) : null;
+                    $out = $outRaw !== '' ? $this->normalizeTimeString($outRaw) : null;
+
+                    return [
+                        'key' => $key,
+                        'in' => $in,
+                        'out' => $out,
+                    ];
+                })
+                ->filter(fn (array $row): bool => $row['in'] !== null || $row['out'] !== null);
+
+            $merge['new_break_in'] = $entries->pluck('in', 'key')->all();
+            $merge['new_break_out'] = $entries->pluck('out', 'key')->all();
         }
 
-        $insCollection = collect((array) $breakIns);
-        $outsCollection = collect((array) $breakOuts);
-
-        $entries = $insCollection->keys()
-            ->merge($outsCollection->keys())
-            ->unique()
-            ->map(function ($key) use ($insCollection, $outsCollection): array {
-                $in = trim((string) $insCollection->get($key, ''));
-                $out = trim((string) $outsCollection->get($key, ''));
-
-                return [
-                    'key' => $key,
-                    'in' => $in !== '' ? $in : null,
-                    'out' => $out !== '' ? $out : null,
-                ];
-            })
-            ->filter(fn (array $row): bool => $row['in'] !== null || $row['out'] !== null);
-
-        $this->merge([
-            'new_break_in' => $entries->pluck('in', 'key')->all(),
-            'new_break_out' => $entries->pluck('out', 'key')->all(),
-        ]);
+        if ($merge !== []) {
+            $this->merge($merge);
+        }
     }
 
     /**
@@ -54,12 +68,12 @@ class CorrectAttendanceRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'new_clock_in' => 'required|date_format:H:i',
-            'new_clock_out' => 'required|date_format:H:i',
+            'new_clock_in' => 'required|date_format:H:i:s',
+            'new_clock_out' => 'required|date_format:H:i:s',
             'new_break_in' => 'nullable|array',
-            'new_break_in.*' => 'nullable|date_format:H:i',
+            'new_break_in.*' => 'nullable|date_format:H:i:s',
             'new_break_out' => 'nullable|array',
-            'new_break_out.*' => 'nullable|date_format:H:i',
+            'new_break_out.*' => 'nullable|date_format:H:i:s',
             'comment' => 'required|string|max:255',
         ];
     }
@@ -77,10 +91,10 @@ class CorrectAttendanceRequest extends FormRequest
             $hasClockOutError = $validator->errors()->has('new_clock_out');
 
             $clockIn = (! $hasClockInError && is_string($clockInRaw))
-                ? Carbon::createFromFormat('H:i', $clockInRaw)
+                ? $this->parseTime($clockInRaw)
                 : null;
             $clockOut = (! $hasClockOutError && is_string($clockOutRaw))
-                ? Carbon::createFromFormat('H:i', $clockOutRaw)
+                ? $this->parseTime($clockOutRaw)
                 : null;
 
             if ($clockIn !== null && $clockOut !== null && $clockIn->gt($clockOut)) {
@@ -101,10 +115,10 @@ class CorrectAttendanceRequest extends FormRequest
                     $hasBreakOutError = $validator->errors()->has("new_break_out.{$key}");
 
                     $in = (! $hasBreakInError && $inRaw !== null)
-                        ? Carbon::createFromFormat('H:i', (string) $inRaw)
+                        ? $this->parseTime((string) $inRaw)
                         : null;
                     $out = (! $hasBreakOutError && $outRaw !== null)
-                        ? Carbon::createFromFormat('H:i', (string) $outRaw)
+                        ? $this->parseTime((string) $outRaw)
                         : null;
 
                     $breakInKey = "new_break_in.{$key}";
@@ -133,12 +147,38 @@ class CorrectAttendanceRequest extends FormRequest
     {
         return [
             'new_clock_in.required' => '出勤時間を入力してください',
-            'new_clock_in.date_format' => '出勤時間は HH:MM 形式で入力してください',
+            'new_clock_in.date_format' => '出勤時間は HH:MM:SS 形式で入力してください',
             'new_clock_out.required' => '退勤時間を入力してください',
-            'new_clock_out.date_format' => '退勤時間は HH:MM 形式で入力してください',
-            'new_break_in.*.date_format' => '休憩開始時間は HH:MM 形式で入力してください',
-            'new_break_out.*.date_format' => '休憩終了時間は HH:MM 形式で入力してください',
+            'new_clock_out.date_format' => '退勤時間は HH:MM:SS 形式で入力してください',
+            'new_break_in.*.date_format' => '休憩開始時間は HH:MM:SS 形式で入力してください',
+            'new_break_out.*.date_format' => '休憩終了時間は HH:MM:SS 形式で入力してください',
             'comment.required' => '備考を記入してください',
         ];
+    }
+
+    /**
+     * HH:MM 形式の文字列を HH:MM:SS に補完する。
+     */
+    private function normalizeTimeString(string $value): string
+    {
+        return preg_match('/^\d{2}:\d{2}$/', $value) === 1
+            ? $value.':00'
+            : $value;
+    }
+
+    /**
+     * H:i:s または H:i 形式の文字列を Carbon に変換する。
+     */
+    private function parseTime(string $time): ?Carbon
+    {
+        foreach (['H:i:s', 'H:i'] as $format) {
+            try {
+                return Carbon::createFromFormat($format, $time);
+            } catch (\Throwable) {
+                // 次のフォーマットを試行
+            }
+        }
+
+        return null;
     }
 }
