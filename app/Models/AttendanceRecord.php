@@ -90,15 +90,33 @@ class AttendanceRecord extends Model
                     return null;
                 }
 
-                $start = Carbon::createFromFormat('H:i', $this->clock_in);
-                $end = Carbon::createFromFormat('H:i', $this->clock_out);
+                $start = $this->parseTime((string) $this->clock_in);
+                $end = $this->parseTime((string) $this->clock_out);
+
+                if (! $start || ! $end) {
+                    return null;
+                }
 
                 $grossMinutes = max(0, $start->diffInMinutes($end, false));
 
                 return max(0, $grossMinutes - $this->total_break_minutes);
             }
-
         );
+    }
+
+    /**
+     * 時刻文字列（H:i または H:i:s）を Carbon インスタンスへ変換する。
+     */
+    private function parseTime(string $time): ?Carbon
+    {
+        foreach (['H:i:s', 'H:i'] as $format) {
+            try {
+                return Carbon::createFromFormat($format, $time);
+            } catch (\Throwable) {
+            }
+        }
+
+        return null;
     }
 
     /**

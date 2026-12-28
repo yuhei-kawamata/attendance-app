@@ -44,7 +44,7 @@ class AttendanceRecordController extends Controller
 
         $user = Auth::user();
         $date = today()->format('Y-m-d');
-        $now = now()->format('H:i');
+        $now = now()->format('H:i:s');
 
         if ($storeAttendanceRequest->input('action') === 'clock_in') {
             AttendanceRecord::create([
@@ -52,7 +52,6 @@ class AttendanceRecordController extends Controller
                 'date' => $date,
                 'clock_in' => $now,
             ]);
-
         } elseif ($storeAttendanceRequest->input('action') === 'clock_out') {
             $attendance = AttendanceRecord::where('user_id', $user->id)
                 ->whereDate('date', $date)
@@ -63,31 +62,33 @@ class AttendanceRecordController extends Controller
                     'clock_out' => $now,
                 ]);
             }
-
         } elseif ($storeAttendanceRequest->input('action') === 'break_in') {
             $attendance = AttendanceRecord::where('user_id', $user->id)
                 ->whereDate('date', $date)
                 ->first();
 
-            AttendanceBreak::create([
-                'attendance_record_id' => $attendance->id,
-                'break_in' => $now,
-            ]);
-
+            if ($attendance) {
+                AttendanceBreak::create([
+                    'attendance_record_id' => $attendance->id,
+                    'break_in' => $now,
+                ]);
+            }
         } elseif ($storeAttendanceRequest->input('action') === 'break_out') {
             $attendance = AttendanceRecord::where('user_id', $user->id)
                 ->whereDate('date', $date)
                 ->first();
 
-            $break = AttendanceBreak::where('attendance_record_id', $attendance->id)
-                ->whereNull('break_out')
-                ->latest('id')
-                ->first();
+            if ($attendance) {
+                $break = AttendanceBreak::where('attendance_record_id', $attendance->id)
+                    ->whereNull('break_out')
+                    ->latest('id')
+                    ->first();
 
-            if ($break) {
-                $break->update([
-                    'break_out' => $now,
-                ]);
+                if ($break) {
+                    $break->update([
+                        'break_out' => $now,
+                    ]);
+                }
             }
         }
 
@@ -271,8 +272,8 @@ class AttendanceRecordController extends Controller
 
         $standardWorkMinutes = 480;
         $longWorkThresholdMinutes = 600;
-        $scheduledStartHm = '09:00';
-        $scheduledEndHm = '18:00';
+        $scheduledStartHms = '09:00:00';
+        $scheduledEndHms = '18:00:00';
 
         $currentMonthStart = today()->startOfMonth();
         $currentMonthEnd = $currentMonthStart->copy()->endOfMonth();
@@ -343,11 +344,14 @@ class AttendanceRecordController extends Controller
         $longWorkCount = 0;
 
         foreach ($currentMonthRecords as $record) {
-            if ($record->clock_in && substr((string) $record->clock_in, 0, 5) > $scheduledStartHm) {
+            $clockInHms = $this->normalizeToHms((string) $record->clock_in);
+            $clockOutHms = $this->normalizeToHms((string) $record->clock_out);
+
+            if ($clockInHms !== '' && $clockInHms > $scheduledStartHms) {
                 $lateCount++;
             }
 
-            if ($record->clock_out && substr((string) $record->clock_out, 0, 5) < $scheduledEndHm) {
+            if ($clockOutHms !== '' && $clockOutHms < $scheduledEndHms) {
                 $earlyLeaveCount++;
             }
 
@@ -368,5 +372,20 @@ class AttendanceRecordController extends Controller
             'monthlyTrend',
             'anomalies'
         ));
+    }
+
+    /**
+     * 時刻文字列を HH:MM:SS 形式へ正規化する。
+     */
+    private function normalizeToHms(string $time): string
+    {
+        $trimmed = trim($time);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        return preg_match('/^\d{2}:\d{2}$/', $trimmed) === 1
+            ? $trimmed.':00'
+            : substr($trimmed, 0, 8);
     }
 }

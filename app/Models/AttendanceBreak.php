@@ -43,11 +43,30 @@ class AttendanceBreak extends Model
                     return 0;
                 }
 
-                $start = Carbon::createFromFormat('H:i', $this->break_in);
-                $end = Carbon::createFromFormat('H:i', $this->break_out);
+                $start = $this->parseTime((string) $this->break_in);
+                $end = $this->parseTime((string) $this->break_out);
+
+                if (! $start || ! $end) {
+                    return 0;
+                }
 
                 return max(0, $start->diffInMinutes($end, false));
             }
         );
+    }
+
+    /**
+     * 時刻文字列（H:i または H:i:s）を Carbon インスタンスへ変換する。
+     */
+    private function parseTime(string $time): ?Carbon
+    {
+        foreach (['H:i:s', 'H:i'] as $format) {
+            try {
+                return Carbon::createFromFormat($format, $time);
+            } catch (\Throwable) {
+            }
+        }
+
+        return null;
     }
 }
