@@ -31,6 +31,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/attendance', [AttendanceRecordController::class, 'attendance']);
     Route::post('/attendance', [AttendanceRecordController::class, 'store']);
     Route::get('/attendance/list', [AttendanceRecordController::class, 'index']);
+    Route::get('/attendance/report', [AttendanceRecordController::class, 'report']);
 
     Route::get('/attendance/detail/{id}', [AttendanceRecordController::class, 'show']);
     Route::post('/attendance/detail/{id}', [AttendanceRecordController::class, 'correct']);

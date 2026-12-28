@@ -75,28 +75,87 @@ class AttendanceRecordSeeder extends Seeder
 
     private function seedRandomAttendance(User $user, Carbon $now): void
     {
-        $breaks = [
-            ['break_in' => '12:00', 'break_out' => '13:00'],
-            ['break_in' => '15:00', 'break_out' => '15:15'],
-        ];
-
         $pastDays = collect(range(5, 1))
-            ->flatMap(fn (int $monthsAgo) => $this->weekdaysInMonth($now->copy()->subMonthsNoOverflow($monthsAgo))
-                ->take(15));
+            ->flatMap(fn (int $monthsAgo) => $this->weekdaysInMonth($now->copy()->subMonthsNoOverflow($monthsAgo)));
 
-        $latestDays = $this->weekdaysInMonth($now)->take(17);
+        $latestDays = $this->weekdaysInMonth($now);
 
         $pastDays
             ->concat($latestDays)
             ->groupBy(fn (Carbon $date) => $date->format('Y-m'))
             ->flatMap(fn (Collection $dates) => $dates)
-            ->each(fn (Carbon $date) => $this->createAttendanceWithBreaks(
-                $user,
-                $date,
-                $this->randomClockIn(),
-                $this->randomClockOut(),
-                $breaks
-            ));
+            ->each(function (Carbon $date) use ($user): void {
+                $clockIn = $this->randomClockIn();
+                $clockOut = $this->randomClockOut();
+
+                $this->createAttendanceWithBreaks(
+                    $user,
+                    $date,
+                    $clockIn,
+                    $clockOut,
+                    $this->buildRandomBreaks($clockIn, $clockOut)
+                );
+            });
+    }
+
+    /**
+     * 12:00〜13:00 を固定とし、30%の確率で出勤〜退勤間の最長20分（1分単位）の休憩を追加する。
+     *
+     * @return array<int, array{break_in: string, break_out: string}>
+     */
+    private function buildRandomBreaks(string $clockIn, string $clockOut): array
+    {
+        $breaks = [
+            ['break_in' => '12:00', 'break_out' => '13:00'],
+        ];
+
+        if (random_int(1, 100) > 30) {
+            return $breaks;
+        }
+
+        $workStart = Carbon::createFromFormat('H:i', $clockIn);
+        $workEnd = Carbon::createFromFormat('H:i', $clockOut);
+        $fixedStart = Carbon::createFromFormat('H:i', '12:00');
+        $fixedEnd = Carbon::createFromFormat('H:i', '13:00');
+
+        $candidates = collect();
+
+        for ($durationMinutes = 1; $durationMinutes <= 20; $durationMinutes++) {
+            $latestStart = $workEnd->copy()->subMinutes($durationMinutes);
+
+            if ($latestStart->lessThan($workStart)) {
+                continue;
+            }
+
+            $cursor = $workStart->copy();
+
+            while ($cursor->lessThanOrEqualTo($latestStart)) {
+                $candidateEnd = $cursor->copy()->addMinutes($durationMinutes);
+
+                $overlapsFixed = $cursor->lessThan($fixedEnd) && $candidateEnd->greaterThan($fixedStart);
+                if (! $overlapsFixed) {
+                    $candidates->push([
+                        'break_in' => $cursor->format('H:i'),
+                        'break_out' => $candidateEnd->format('H:i'),
+                    ]);
+                }
+
+                $cursor->addMinute();
+            }
+        }
+
+        if ($candidates->isEmpty()) {
+            return $breaks;
+        }
+
+        $breaks[] = $candidates->random();
+
+        usort(
+            $breaks,
+            fn (array $a, array $b): int => strcmp($a['break_in'], $b['break_in'])
+        );
+
+        return $breaks;
     }
 
     private function weekdaysInMonth(Carbon $baseDate): Collection
@@ -111,12 +170,12 @@ class AttendanceRecordSeeder extends Seeder
 
     private function randomClockIn(): string
     {
-        return $this->pickRandomTimeFromRange('08:00', '09:30', 15);
+        return $this->pickRandomTimeFromRange('08:00', '09:30', 1);
     }
 
     private function randomClockOut(): string
     {
-        return $this->pickRandomTimeFromRange('17:00', '20:00', 15);
+        return $this->pickRandomTimeFromRange('17:00', '20:00', 1);
     }
 
     private function pickRandomTimeFromRange(string $startTime, string $endTime, int $stepMinutes): string
