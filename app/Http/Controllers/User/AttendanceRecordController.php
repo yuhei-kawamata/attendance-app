@@ -259,4 +259,114 @@ class AttendanceRecordController extends Controller
 
         return redirect('/attendance/'.$record->id);
     }
+
+    /**
+     * ログインユーザーのマイ勤怠レポート（前月以前6ヶ月の統計＋当月の異常検知）を表示する。
+     *
+     * @return View マイ勤怠レポート画面（reports.index）のビューインスタンス
+     */
+    public function report(): View
+    {
+        $userId = (int) Auth::id();
+
+        $standardWorkMinutes = 480;
+        $longWorkThresholdMinutes = 600;
+        $scheduledStartHm = '09:00';
+        $scheduledEndHm = '18:00';
+
+        $currentMonthStart = today()->startOfMonth();
+        $currentMonthEnd = $currentMonthStart->copy()->endOfMonth();
+
+        $reportEndMonth = $currentMonthStart->copy()->subMonth();
+        $reportStartMonth = $reportEndMonth->copy()->subMonths(5);
+        $reportEndDate = $reportEndMonth->copy()->endOfMonth();
+
+        $records = AttendanceRecord::with('breaks')
+            ->where('user_id', $userId)
+            ->whereBetween('date', [$reportStartMonth->toDateString(), $currentMonthEnd->toDateString()])
+            ->orderBy('date')
+            ->get();
+
+        $pastSixMonthRecords = $records->filter(
+            fn (AttendanceRecord $record): bool => $record->date->betweenIncluded($reportStartMonth, $reportEndDate)
+        );
+
+        $monthlyBuckets = collect();
+        for ($i = 0; $i < 6; $i++) {
+            $monthKey = $reportStartMonth->copy()->addMonths($i)->format('Y-m');
+            $monthlyBuckets->put($monthKey, [
+                'month' => $monthKey,
+                'work_minutes' => 0,
+                'overtime_minutes' => 0,
+            ]);
+        }
+
+        $totalWorkMinutes = 0;
+        $totalOvertimeMinutes = 0;
+        $totalWorkDays = 0;
+
+        foreach ($pastSixMonthRecords as $record) {
+            $workMinutes = $record->working_minutes;
+            if ($workMinutes === null) {
+                continue;
+            }
+
+            $overtimeMinutes = max(0, $workMinutes - $standardWorkMinutes);
+            $monthKey = $record->date->format('Y-m');
+
+            $totalWorkMinutes += $workMinutes;
+            $totalOvertimeMinutes += $overtimeMinutes;
+            $totalWorkDays++;
+
+            if ($monthlyBuckets->has($monthKey)) {
+                $bucket = $monthlyBuckets->get($monthKey);
+                $bucket['work_minutes'] += $workMinutes;
+                $bucket['overtime_minutes'] += $overtimeMinutes;
+                $monthlyBuckets->put($monthKey, $bucket);
+            }
+        }
+
+        $summary = [
+            'total_work_minutes' => $totalWorkMinutes,
+            'total_overtime_minutes' => $totalOvertimeMinutes,
+            'avg_work_minutes' => $totalWorkDays > 0 ? (int) floor($totalWorkMinutes / $totalWorkDays) : 0,
+        ];
+
+        $monthlyTrend = $monthlyBuckets->values()->all();
+
+        $currentMonthRecords = $records->filter(
+            fn (AttendanceRecord $record): bool => $record->date->format('Y-m') === $currentMonthStart->format('Y-m')
+        );
+
+        $lateCount = 0;
+        $earlyLeaveCount = 0;
+        $longWorkCount = 0;
+
+        foreach ($currentMonthRecords as $record) {
+            if ($record->clock_in && substr((string) $record->clock_in, 0, 5) > $scheduledStartHm) {
+                $lateCount++;
+            }
+
+            if ($record->clock_out && substr((string) $record->clock_out, 0, 5) < $scheduledEndHm) {
+                $earlyLeaveCount++;
+            }
+
+            $workMinutes = $record->working_minutes;
+            if ($workMinutes !== null && $workMinutes > $longWorkThresholdMinutes) {
+                $longWorkCount++;
+            }
+        }
+
+        $anomalies = [
+            'late_count' => $lateCount,
+            'early_leave_count' => $earlyLeaveCount,
+            'long_work_count' => $longWorkCount,
+        ];
+
+        return view('reports.index', compact(
+            'summary',
+            'monthlyTrend',
+            'anomalies'
+        ));
+    }
 }
