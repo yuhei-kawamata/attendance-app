@@ -12,6 +12,7 @@ use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -262,7 +263,7 @@ class AttendanceRecordController extends Controller
     }
 
     /**
-     * ログインユーザーのマイ勤怠レポート（前月以前6ヶ月の統計＋当月の異常検知）を表示する。
+     * ログインユーザーのマイ勤怠レポート（当月を含む過去6ヶ月の統計＋当月の異常検知）を表示する。
      *
      * @return View マイ勤怠レポート画面（reports.index）のビューインスタンス
      */
@@ -278,94 +279,106 @@ class AttendanceRecordController extends Controller
         $currentMonthStart = today()->startOfMonth();
         $currentMonthEnd = $currentMonthStart->copy()->endOfMonth();
 
-        $reportEndMonth = $currentMonthStart->copy()->subMonth();
-        $reportStartMonth = $reportEndMonth->copy()->subMonths(5);
-        $reportEndDate = $reportEndMonth->copy()->endOfMonth();
+        $reportStartMonth = $currentMonthStart->copy()->subMonthsNoOverflow(5);
+        $reportEndDate = $currentMonthEnd;
 
         $records = AttendanceRecord::with('breaks')
             ->where('user_id', $userId)
-            ->whereBetween('date', [$reportStartMonth->toDateString(), $currentMonthEnd->toDateString()])
+            ->whereBetween('date', [$reportStartMonth->toDateString(), $reportEndDate->toDateString()])
             ->orderBy('date')
             ->get();
 
-        $pastSixMonthRecords = $records->filter(
-            fn (AttendanceRecord $record): bool => $record->date->betweenIncluded($reportStartMonth, $reportEndDate)
+        $recordsByMonth = $records
+            ->filter(fn (AttendanceRecord $record): bool => $record->date->betweenIncluded($reportStartMonth, $reportEndDate))
+            ->groupBy(fn (AttendanceRecord $record): string => $record->date->format('Y-m'))
+            ->map(function (Collection $monthRecords, string $monthKey) use ($standardWorkMinutes): array {
+                $metrics = $monthRecords
+                    ->map(function (AttendanceRecord $record) use ($standardWorkMinutes): ?array {
+                        $workMinutes = $record->working_minutes;
+                        if ($workMinutes === null) {
+                            return null;
+                        }
+
+                        return [
+                            'work_minutes' => $workMinutes,
+                            'overtime_minutes' => max(0, $workMinutes - $standardWorkMinutes),
+                        ];
+                    })
+                    ->filter()
+                    ->reduce(
+                        fn (array $carry, array $item): array => [
+                            'work_minutes' => $carry['work_minutes'] + $item['work_minutes'],
+                            'overtime_minutes' => $carry['overtime_minutes'] + $item['overtime_minutes'],
+                            'work_days' => $carry['work_days'] + 1,
+                        ],
+                        ['work_minutes' => 0, 'overtime_minutes' => 0, 'work_days' => 0]
+                    );
+
+                return [
+                    'month' => $monthKey,
+                    'work_minutes' => $metrics['work_minutes'],
+                    'overtime_minutes' => $metrics['overtime_minutes'],
+                    'work_days' => $metrics['work_days'],
+                ];
+            });
+
+        $monthlyTrendCollection = collect(range(0, 5))
+            ->map(function (int $offset) use ($reportStartMonth, $recordsByMonth): array {
+                $monthKey = $reportStartMonth->copy()->addMonthsNoOverflow($offset)->format('Y-m');
+                $bucket = $recordsByMonth->get($monthKey);
+
+                return [
+                    'month' => $monthKey,
+                    'work_minutes' => $bucket['work_minutes'] ?? 0,
+                    'overtime_minutes' => $bucket['overtime_minutes'] ?? 0,
+                    'work_days' => $bucket['work_days'] ?? 0,
+                ];
+            });
+
+        $totals = $monthlyTrendCollection->reduce(
+            fn (array $carry, array $bucket): array => [
+                'total_work_minutes' => $carry['total_work_minutes'] + $bucket['work_minutes'],
+                'total_overtime_minutes' => $carry['total_overtime_minutes'] + $bucket['overtime_minutes'],
+                'total_work_days' => $carry['total_work_days'] + $bucket['work_days'],
+            ],
+            ['total_work_minutes' => 0, 'total_overtime_minutes' => 0, 'total_work_days' => 0]
         );
-
-        $monthlyBuckets = collect();
-        for ($i = 0; $i < 6; $i++) {
-            $monthKey = $reportStartMonth->copy()->addMonths($i)->format('Y-m');
-            $monthlyBuckets->put($monthKey, [
-                'month' => $monthKey,
-                'work_minutes' => 0,
-                'overtime_minutes' => 0,
-            ]);
-        }
-
-        $totalWorkMinutes = 0;
-        $totalOvertimeMinutes = 0;
-        $totalWorkDays = 0;
-
-        foreach ($pastSixMonthRecords as $record) {
-            $workMinutes = $record->working_minutes;
-            if ($workMinutes === null) {
-                continue;
-            }
-
-            $overtimeMinutes = max(0, $workMinutes - $standardWorkMinutes);
-            $monthKey = $record->date->format('Y-m');
-
-            $totalWorkMinutes += $workMinutes;
-            $totalOvertimeMinutes += $overtimeMinutes;
-            $totalWorkDays++;
-
-            if ($monthlyBuckets->has($monthKey)) {
-                $bucket = $monthlyBuckets->get($monthKey);
-                $bucket['work_minutes'] += $workMinutes;
-                $bucket['overtime_minutes'] += $overtimeMinutes;
-                $monthlyBuckets->put($monthKey, $bucket);
-            }
-        }
 
         $summary = [
-            'total_work_minutes' => $totalWorkMinutes,
-            'total_overtime_minutes' => $totalOvertimeMinutes,
-            'avg_work_minutes' => $totalWorkDays > 0 ? (int) floor($totalWorkMinutes / $totalWorkDays) : 0,
+            'total_work_minutes' => $totals['total_work_minutes'],
+            'total_overtime_minutes' => $totals['total_overtime_minutes'],
+            'avg_work_minutes' => $totals['total_work_days'] > 0
+                ? (int) floor($totals['total_work_minutes'] / $totals['total_work_days'])
+                : 0,
         ];
 
-        $monthlyTrend = $monthlyBuckets->values()->all();
+        $monthlyTrend = $monthlyTrendCollection
+            ->map(fn (array $bucket): array => [
+                'month' => $bucket['month'],
+                'work_minutes' => $bucket['work_minutes'],
+                'overtime_minutes' => $bucket['overtime_minutes'],
+            ])
+            ->values()
+            ->all();
 
-        $currentMonthRecords = $records->filter(
-            fn (AttendanceRecord $record): bool => $record->date->format('Y-m') === $currentMonthStart->format('Y-m')
-        );
+        $currentMonthKey = $currentMonthStart->format('Y-m');
 
-        $lateCount = 0;
-        $earlyLeaveCount = 0;
-        $longWorkCount = 0;
+        $anomalies = $records
+            ->filter(fn (AttendanceRecord $record): bool => $record->date->format('Y-m') === $currentMonthKey)
+            ->reduce(
+                function (array $carry, AttendanceRecord $record) use ($scheduledStartHms, $scheduledEndHms, $longWorkThresholdMinutes): array {
+                    $clockInHms = $this->normalizeToHms((string) $record->clock_in);
+                    $clockOutHms = $this->normalizeToHms((string) $record->clock_out);
+                    $workMinutes = $record->working_minutes;
 
-        foreach ($currentMonthRecords as $record) {
-            $clockInHms = $this->normalizeToHms((string) $record->clock_in);
-            $clockOutHms = $this->normalizeToHms((string) $record->clock_out);
-
-            if ($clockInHms !== '' && $clockInHms > $scheduledStartHms) {
-                $lateCount++;
-            }
-
-            if ($clockOutHms !== '' && $clockOutHms < $scheduledEndHms) {
-                $earlyLeaveCount++;
-            }
-
-            $workMinutes = $record->working_minutes;
-            if ($workMinutes !== null && $workMinutes > $longWorkThresholdMinutes) {
-                $longWorkCount++;
-            }
-        }
-
-        $anomalies = [
-            'late_count' => $lateCount,
-            'early_leave_count' => $earlyLeaveCount,
-            'long_work_count' => $longWorkCount,
-        ];
+                    return [
+                        'late_count' => $carry['late_count'] + ($clockInHms !== '' && $clockInHms > $scheduledStartHms ? 1 : 0),
+                        'early_leave_count' => $carry['early_leave_count'] + ($clockOutHms !== '' && $clockOutHms < $scheduledEndHms ? 1 : 0),
+                        'long_work_count' => $carry['long_work_count'] + ($workMinutes !== null && $workMinutes > $longWorkThresholdMinutes ? 1 : 0),
+                    ];
+                },
+                ['late_count' => 0, 'early_leave_count' => 0, 'long_work_count' => 0]
+            );
 
         return view('reports.index', compact(
             'summary',
