@@ -48,7 +48,7 @@ class AttendanceRecordSeeder extends Seeder
                 [$clockIn, $clockOut] = match (true) {
                     $index < 10 => ['09:00:00', '18:00:00'],
                     $index < 13 => ['09:00:00', '20:00:00'],
-                    $index < 15 => ['09:30:00', '18:30:00'],
+                    $index < 15 => ['09:30:00', '18:00:00'],
                     $index < 16 => ['09:00:00', '17:00:00'],
                     default => ['08:00:00', '21:00:00'],
                 };
